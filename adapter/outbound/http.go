@@ -11,6 +11,7 @@ import (
 
 	N "github.com/metacubex/mihomo/common/net"
 	"github.com/metacubex/mihomo/component/ca"
+	"github.com/metacubex/mihomo/component/mirage"
 	C "github.com/metacubex/mihomo/constant"
 
 	"github.com/metacubex/http"
@@ -45,7 +46,7 @@ type HttpOption struct {
 // StreamConnContext implements C.ProxyAdapter
 func (h *Http) StreamConnContext(ctx context.Context, c net.Conn, metadata *C.Metadata) (net.Conn, error) {
 	if h.tlsConfig != nil {
-		cc := tls.Client(c, h.tlsConfig)
+		cc := tls.Client(mirage.WrapContextName(ctx, c, h.tlsConfig.ServerName), h.tlsConfig)
 		err := cc.HandshakeContext(ctx)
 		c = cc
 		if err != nil {

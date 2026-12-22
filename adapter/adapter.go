@@ -15,6 +15,7 @@ import (
 	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/common/xsync"
 	"github.com/metacubex/mihomo/component/ca"
+	"github.com/metacubex/mihomo/component/mirage"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 
@@ -55,8 +56,9 @@ func (p *Proxy) AliveForTestUrl(url string) bool {
 
 // DialContext implements C.ProxyAdapter
 func (p *Proxy) DialContext(ctx context.Context, metadata *C.Metadata) (C.Conn, error) {
-	conn, err := p.ProxyAdapter.DialContext(ctx, metadata)
-	return conn, err
+	return mirage.Dial(ctx, func(ctx context.Context) (C.Conn, error) {
+		return p.ProxyAdapter.DialContext(ctx, metadata)
+	})
 }
 
 // ListenPacketContext implements C.ProxyAdapter
@@ -222,6 +224,12 @@ func (p *Proxy) urlTest(ctx context.Context, url string, expectedStatus utils.In
 
 	start := time.Now()
 	instance, err := p.DialContext(ctx, &addr)
+	if mirage.IsDropped(err) && ctx.Err() == nil {
+		// The node may be fine and the shape of the ClientHello not. The tunnel
+		// repeats a failed dial, so a test that did not would report a node dead
+		// that carries traffic.
+		instance, err = p.DialContext(ctx, &addr)
+	}
 	if err != nil {
 		return
 	}

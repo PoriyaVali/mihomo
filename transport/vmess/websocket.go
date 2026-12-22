@@ -19,6 +19,7 @@ import (
 	"github.com/metacubex/mihomo/common/buf"
 	N "github.com/metacubex/mihomo/common/net"
 	"github.com/metacubex/mihomo/component/ech"
+	"github.com/metacubex/mihomo/component/mirage"
 	tlsC "github.com/metacubex/mihomo/component/tls"
 	"github.com/metacubex/mihomo/log"
 
@@ -361,6 +362,11 @@ func streamWebsocketConn(ctx context.Context, conn net.Conn, c *WebsocketConfig,
 			config = config.Clone()
 			config.ServerName = c.Host
 		}
+
+		// Mirage: this handshake is not made by StreamTLSConn, so a node over
+		// WebSocket or HTTPUpgrade - most of those behind a CDN - showed its
+		// server name to the censor.
+		conn = mirage.WrapContextName(ctx, conn, config.ServerName)
 
 		if clientFingerprint, ok := tlsC.GetFingerprint(c.ClientFingerprint); ok {
 			tlsConfig := tlsC.UConfig(config)
