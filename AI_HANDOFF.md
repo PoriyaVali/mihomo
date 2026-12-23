@@ -1,5 +1,90 @@
 # AI work log and handoff
 
+## Active handoff - 2026-12-23 - Claude - groups leave a dead member, find a live one; NOT RELEASED
+
+Objective: as in the entry below. Same branch claude/zealous-bell-5p6dzk, on top
+of bc04ebc3. Not merged, not tagged, no build published. No group is renamed.
+
+Defects, each reproduced with the app's shipped core (a9576f56 with the app's own
+patches, the app's settings, 15 nodes, its AUTO group) before it was changed:
+- A node that went silent kept its place until five dials had failed after five
+  seconds each and a round of tests had ended: 16.6 s without a page, and 89.8 s
+  for a node that still accepts dials but answers nothing.
+- After an outage every member had failed its test, so AUTO refused each
+  connection at once (empty-fallback: REJECT) until the next round: the first
+  page came 60.3 s after a network was back that had been away for 40 s. After
+  32 minutes without use it was 111 s, because results expire.
+- In the first seconds after the start AUTO refused connections too.
+- One lost UDP packet of a DNS query cost the whole five seconds of the lookup,
+  for every connection that waited for the same name.
+- common/queue read its length outside the lock (found by the race detector).
+
+Files:
+- adapter/provider/search.go (new), healthcheck.go, provider.go: while somebody
+  asks for connections and no member passes a test, members are tried two at a
+  time until one works. It slows down the longer it takes. A round of tests skips
+  what was tested since it began.
+- adapter/outboundgroup/doubt.go (new), groupbase.go, urltest.go, fallback.go,
+  loadbalance.go: a dial that fails or takes 2 s, or a connection without a first
+  answer for 3 s, has its member tested at once; if that test has to wait too,
+  the group goes on without this member until the test has ended.
+- adapter/outboundgroup/await.go (new): a dial waits up to 5 s for the first
+  member that works instead of being refused.
+- adapter/alive.go (new): SetAlive, what the last test says until the next ends.
+- adapter/mirage.go (new), adapter.go, urltest_scheduler.go: the Mirage dial of
+  the entry below moved out of Proxy.DialContext and Proxy.urlTest, because the
+  app's transfer patch rewrites exactly those lines and no longer applied.
+- dns/client.go: an unanswered UDP query is sent again after 1 s and after 3 s.
+- common/queue/queue.go: the length is read under the lock.
+- adapter/provider/search_test.go, adapter/outboundgroup/doubt_test.go,
+  dns/client_test.go (new).
+
+Decisions: a member is only left when another one works. The test decides, not
+the connection, as it may be the site that does not answer. Never more than two
+handshakes at a time in a search and each node rests 5 s to 1 min between tries:
+some carriers answer a burst of handshakes by blocking the address for a minute.
+
+For the app: its patches (mihomo-transfer-2.3.0, -android-2.2.9,
+-url-phase-limit) apply unchanged. To use this branch both manifests need the new
+baseCommit and version and these sourceFiles digests; all others stay:
+- adapter/adapter.go
+  87a994fe48860188cbae455ac200bf431ccae6d49b0593a0d8cccb7149229e40
+- adapter/outboundgroup/urltest.go
+  0d1a6aa31acab301d21f3935a0e60b3e5eb55d7043beeeec1f670efce0153005
+- component/mirage/auto.go
+  7b18fc9f0b49e320fe4075e4130578c4617398d4a4fc37f9c8d668ffc7d989b3
+- component/mirage/auto_test.go
+  c2e4b27c44ef16c671d57e19da6085cbbf640c81dc185b6048396fb38b4b733c
+- component/mirage/probe.go
+  30c8be9fba04c1dacb29a68b3d95921ef9d21db5341662d564829fe6ef4e3aba
+- only Android: adapter/outboundgroup/fallback.go
+  1f950f4e29eb6c88f4ee2fa5a9c3be6e9fe60e0c6f838048e5f888a5928aa32e
+- only Android: adapter/outboundgroup/loadbalance.go
+  69ecff1e51b59b71241d23160ff42ec568a325d41b751c094a5ec48835deb16a
+With such manifests in a scratch copy, scripts/build_mihomo_transfer.py and
+build_mihomo_transfer_android.py of the app (7680a6f5) ran through: windows/amd64,
+arm64-v8a and armeabi-v7a (CGO, NDK r28c). The first answers -v under wine; the
+other two were not started.
+
+Validation that ran (Linux amd64, Go 1.25.14, with_gvisor): go test ./... ok; the
+touched packages with -race on this branch and in both patched trees, no race;
+the patched tree builds for windows/amd64, android/arm64 and linux/mipsle. 39
+deliberate breakages of the new code are each caught by a test. In a local lab
+(pages good/bad, longest time without a page; shipped -> new):
+- start, all nodes good: 94/6 -> 100/0
+- start, some nodes dead: 87/13, first page after 3.3 s -> 99/1, 0.3 s
+- the node in use refuses: 239/1, 3.1 s -> 160/0, 0.3 s
+- its dials hang: 174/66, 16.6 s -> 160/0, 4.3 s
+- it accepts dials and says nothing: 240/358, 89.8 s -> 140/20, 5.0 s
+- no network for 40 s: first page 60.3 s after it was back -> 0.7 s
+- 32 min without use: 116/442, first page after 111 s -> 559/0, at once
+NOT validated: any phone, Windows, a router, any real network in Iran.
+
+Risks: one test more when a site is slow (at most one per member in 30 s). While
+nothing works and the phone is in use, there are tests all the time, at most two
+every 2 s, falling to two every 10 s. Upstream's data race on AnyTLS s.buffering
+was seen and left alone.
+
 ## Active handoff - 2026-12-22 - Claude - adaptive Mirage: silence, alerts, WebSocket; NOT RELEASED
 
 Objective: the owner asked for work on the cores themselves, not on the app.

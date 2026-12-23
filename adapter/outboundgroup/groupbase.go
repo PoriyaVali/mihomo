@@ -34,6 +34,8 @@ type GroupBase struct {
 	testTimeout       int
 	maxFailedTimes    int
 	emptyFallback     C.Proxy
+	doubts            *doubts
+	awaiting          awaiting
 
 	// for GetProxies
 	getProxiesMutex  sync.Mutex
@@ -89,6 +91,7 @@ func NewGroupBase(opt GroupBaseOption) *GroupBase {
 		testTimeout:       opt.TestTimeout,
 		maxFailedTimes:    opt.MaxFailedTimes,
 		emptyFallback:     opt.EmptyFallback,
+		doubts:            newDoubts(),
 	}
 
 	if gb.testTimeout == 0 {
@@ -304,8 +307,12 @@ func (gb *GroupBase) onDialFailed(adapterType C.AdapterType, err error, fn func(
 		return
 	}
 
-	if errors.Is(err, C.ErrNotSupport) {
+	if errors.Is(err, C.ErrNotSupport) || errors.Is(err, errMemberLeft) {
 		return
+	}
+
+	if gb.failedTesting.Load() {
+		return // the members are being tested already
 	}
 
 	go func() {
@@ -344,6 +351,9 @@ func (gb *GroupBase) healthCheck() {
 	gb.failedTesting.Store(true)
 	wg := sync.WaitGroup{}
 	for _, proxyProvider := range gb.providers {
+		if provider, ok := proxyProvider.(interface{ Searching() bool }); ok && provider.Searching() {
+			continue // that none of them works is known
+		}
 		wg.Add(1)
 		proxyProvider := proxyProvider
 		go func() {

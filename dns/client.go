@@ -58,7 +58,12 @@ func (c *client) ExchangeContext(ctx context.Context, m *D.Msg) (*D.Msg, error) 
 			UDPSize: dClient.UDPSize,
 		}
 
+		stopRepeating := func() {}
+		if network == "udp" {
+			stopRepeating = repeatQuery(conn, m)
+		}
 		msg, _, err := dClient.ExchangeWithConn(m, dConn)
+		stopRepeating()
 
 		// Resolvers MUST resend queries over TCP if they receive a truncated UDP response (with TC=1 set)!
 		if msg != nil && msg.Truncated && network == "udp" {
@@ -83,6 +88,29 @@ func (c *client) ExchangeContext(ctx context.Context, m *D.Msg) (*D.Msg, error) 
 		return nil, ctx.Err()
 	case ret := <-ch:
 		return ret.msg, ret.err
+	}
+}
+
+// udpRepeats are the moments at which a query without an answer is sent again.
+// UDP loses packets, a phone's radio several in a row, and one of them cost the
+// whole five seconds of a lookup - for every connection that waited for the same
+// name, because they share it.
+var udpRepeats = []time.Duration{time.Second, 3 * time.Second}
+
+// repeatQuery sends m again at udpRepeats, until stop is called.
+func repeatQuery(conn net.Conn, m *D.Msg) (stop func()) {
+	query, err := m.Pack()
+	if err != nil {
+		return func() {} // the exchange fails for the same reason
+	}
+	timers := make([]*time.Timer, len(udpRepeats))
+	for i, after := range udpRepeats {
+		timers[i] = time.AfterFunc(after, func() { _, _ = conn.Write(query) })
+	}
+	return func() {
+		for _, timer := range timers {
+			timer.Stop()
+		}
 	}
 }
 

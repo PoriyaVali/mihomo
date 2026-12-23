@@ -120,8 +120,8 @@ func jumpHash(key uint64, buckets int32) int32 {
 
 // DialContext implements C.ProxyAdapter
 func (lb *LoadBalance) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Conn, err error) {
-	proxy := lb.Unwrap(metadata, true)
-	c, err = proxy.DialContext(ctx, metadata)
+	proxy := lb.pick(ctx, lb.testUrl, func() C.Proxy { return lb.Unwrap(metadata, true) })
+	c, err = lb.dial(ctx, proxy, metadata, memberTest{lb.testUrl, lb.expectedStatus, func() {}})
 
 	if err == nil {
 		c.AppendToChains(lb)
