@@ -56,7 +56,7 @@ func newURLTestScheduler(concurrency int, interval time.Duration) *urlTestSchedu
 func (s *urlTestScheduler) run(ctx context.Context, p *Proxy, url string, expected utils.IntRanges[uint16], unified bool) (uint16, error) {
 	key := urlTestKey{proxy: p, url: url, expected: expected.String(), unified: unified}
 	return s.do(ctx, key, func(probeCtx context.Context) (uint16, error) {
-		return p.urlTest(probeCtx, url, expected, unified)
+		return p.urlTest(withURLTestDial(probeCtx), url, expected, unified)
 	})
 }
 

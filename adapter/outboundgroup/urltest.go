@@ -55,8 +55,8 @@ func (u *URLTest) ForceSet(name string) {
 
 // DialContext implements C.ProxyAdapter
 func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Conn, err error) {
-	proxy := u.fast(true)
-	c, err = proxy.DialContext(ctx, metadata)
+	proxy := u.pick(ctx, u.testUrl, func() C.Proxy { return u.fast(true) })
+	c, err = u.dial(ctx, proxy, metadata, memberTest{u.testUrl, u.expectedStatus, u.fastSingle.Reset})
 	if err == nil {
 		c.AppendToChains(u)
 	} else {

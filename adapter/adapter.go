@@ -41,7 +41,7 @@ type Proxy struct {
 
 // Adapter implements C.Proxy
 func (p *Proxy) Adapter() C.ProxyAdapter {
-	return p.ProxyAdapter
+	return withoutMirage(p.ProxyAdapter)
 }
 
 // AliveForTestUrl implements C.Proxy
@@ -324,7 +324,7 @@ func (e UnexpectedStatusError) Error() string {
 
 func NewProxy(adapter C.ProxyAdapter) *Proxy {
 	return &Proxy{
-		ProxyAdapter: adapter,
+		ProxyAdapter: mirageAdapter{adapter},
 		history:      queue.New[C.DelayHistory](defaultHistoriesNum),
 		alive:        atomic.NewBool(true),
 	}

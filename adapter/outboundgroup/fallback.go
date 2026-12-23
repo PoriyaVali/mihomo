@@ -30,8 +30,8 @@ func (f *Fallback) Now() string {
 
 // DialContext implements C.ProxyAdapter
 func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Conn, error) {
-	proxy := f.findAliveProxy(true)
-	c, err := proxy.DialContext(ctx, metadata)
+	proxy := f.pick(ctx, f.testUrl, func() C.Proxy { return f.findAliveProxy(true) })
+	c, err := f.dial(ctx, proxy, metadata, memberTest{f.testUrl, f.expectedStatus, func() {}})
 	if err == nil {
 		c.AppendToChains(f)
 	} else {

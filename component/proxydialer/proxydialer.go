@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	N "github.com/metacubex/mihomo/common/net"
+	"github.com/metacubex/mihomo/component/mirage"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
@@ -40,7 +41,12 @@ func (p proxyDialer) DialContext(ctx context.Context, network, address string) (
 		}
 		return N.NewBindPacketConn(pc, currentMeta.UDPAddr()), nil
 	}
-	conn, err := p.proxy.DialContext(ctx, currentMeta)
+	// Mirage has to be able to make its second connection right here: a
+	// multiplexer dials under a lock, which a second run of the dial around it
+	// would only wait for.
+	conn, err := mirage.Dial(ctx, func(ctx context.Context) (C.Conn, error) {
+		return p.proxy.DialContext(ctx, currentMeta)
+	})
 	if err != nil {
 		return nil, err
 	}

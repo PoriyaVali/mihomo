@@ -11,6 +11,7 @@ import (
 
 	N "github.com/metacubex/mihomo/common/net"
 	"github.com/metacubex/mihomo/component/ca"
+	"github.com/metacubex/mihomo/component/mirage"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/transport/socks5"
 
@@ -46,7 +47,7 @@ type Socks5Option struct {
 // StreamConnContext implements C.ProxyAdapter
 func (ss *Socks5) StreamConnContext(ctx context.Context, c net.Conn, metadata *C.Metadata) (net.Conn, error) {
 	if ss.tls {
-		cc := tls.Client(c, ss.tlsConfig)
+		cc := tls.Client(mirage.WrapContextName(ctx, c, ss.tlsConfig.ServerName), ss.tlsConfig)
 		err := cc.HandshakeContext(ctx)
 		c = cc
 		if err != nil {
@@ -102,7 +103,7 @@ func (ss *Socks5) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
 	}(c)
 
 	if ss.tls {
-		cc := tls.Client(c, ss.tlsConfig)
+		cc := tls.Client(mirage.WrapContextName(ctx, c, ss.tlsConfig.ServerName), ss.tlsConfig)
 		err = cc.HandshakeContext(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("%s connect error: %w", ss.addr, err)

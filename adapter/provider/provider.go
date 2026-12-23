@@ -72,6 +72,12 @@ func (bp *baseProvider) HealthCheck() {
 	bp.healthCheck.check()
 }
 
+// Searching reports whether none of the proxies works and the provider is
+// looking for one that does.
+func (bp *baseProvider) Searching() bool {
+	return bp.healthCheck.searches()
+}
+
 func (bp *baseProvider) Type() P.ProviderType {
 	return P.Proxy
 }
